@@ -246,7 +246,7 @@ export function ContactForm({
         </Button>
       </div>
 
-      <Toast toast={toast} onDismiss={() => setToast(null)} />
+      <Toast toast={toast} onDismiss={() => setToast(null)} showInlineSuccess={false} />
     </form>
   );
 }

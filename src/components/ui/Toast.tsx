@@ -15,6 +15,7 @@ interface ToastProps {
   toast: ToastMessage | null;
   onDismiss: () => void;
   showFloating?: boolean;
+  showInlineSuccess?: boolean;
 }
 
 function AnimatedCheckIcon({ reduced }: { reduced: boolean }) {
@@ -41,7 +42,12 @@ function AnimatedCheckIcon({ reduced }: { reduced: boolean }) {
   );
 }
 
-export function Toast({ toast, onDismiss, showFloating = true }: ToastProps) {
+export function Toast({
+  toast,
+  onDismiss,
+  showFloating = true,
+  showInlineSuccess = true,
+}: ToastProps) {
   const shouldReduceMotion = Boolean(useReducedMotion());
 
   useEffect(() => {
@@ -57,7 +63,7 @@ export function Toast({ toast, onDismiss, showFloating = true }: ToastProps) {
   return (
     <>
       <AnimatePresence mode="wait">
-        {toast && (
+        {toast && (toast.type !== 'success' || showInlineSuccess) && (
           <motion.div
             key={`${toast.type}-${toast.text}`}
             role="status"

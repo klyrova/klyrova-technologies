@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { useSubmit } from '@formspree/react';
 import { servicesData } from '../../content/services';
 import { enquirySchema } from '../../shared/validation';
 import { trackEvent } from '../../lib/analytics';
-import { buildWhatsAppMessageUrl, launchWhatsAppLink } from '../../lib/whatsapp';
 import { Button } from '../ui/Button';
 import { Toast, type ToastMessage } from '../ui/Toast';
 
@@ -26,19 +26,17 @@ export function ContactForm({
     matchedService ? matchedService.shortTitle : servicesData[0].shortTitle
   );
   const [message, setMessage] = useState('');
-  const [sendToWhatsApp, setSendToWhatsApp] = useState(true);
   const [honeypot, setHoneypot] = useState('');
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const [lastWhatsAppUrl, setLastWhatsAppUrl] = useState<string | null>(null);
+  const submitToFormspree = useSubmit('xoedovbj');
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setToast(null);
     setFieldErrors({});
-    setLastWhatsAppUrl(null);
 
     const payload = {
       name,
@@ -66,62 +64,42 @@ export function ContactForm({
       return;
     }
 
-    const whatsappUrl = buildWhatsAppMessageUrl([
-      'Hello KLYROVA Technologies — New Enquiry',
-      `Name: ${parsed.data.name}`,
-      `Email: ${parsed.data.email}`,
-      parsed.data.phone ? `Phone: ${parsed.data.phone}` : null,
-      parsed.data.company ? `Organisation: ${parsed.data.company}` : null,
-      `Service: ${parsed.data.service_interest}`,
-      `Message: ${parsed.data.message}`,
-    ]);
-
-    if (sendToWhatsApp && !parsed.data.website_honeypot) {
-      setLastWhatsAppUrl(whatsappUrl);
-      launchWhatsAppLink(whatsappUrl);
-      trackEvent('whatsapp_clicked', { location: 'contact_form_submit' });
-    }
-
     setSubmitting(true);
     try {
-      const res = await fetch('/api/enquiry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(parsed.data),
-        keepalive: true,
-      });
-      const json = (await res.json()) as { ok: boolean; message?: string; error?: string };
-      if (!res.ok || !json.ok) {
-        setToast({ type: 'error', text: json.error || 'Unable to submit enquiry right now.' });
+      const result = await submitToFormspree(e);
+      if (result.kind === 'error') {
+        const nextErrors: Record<string, string> = {};
+        for (const [field, errors] of result.getAllFieldErrors()) {
+          if (errors[0]) nextErrors[String(field)] = errors[0].message;
+        }
+        setFieldErrors(nextErrors);
+        setToast({
+          type: 'error',
+          text:
+            result.getFormErrors()[0]?.message ||
+            Object.values(nextErrors)[0] ||
+            'Unable to submit enquiry right now.',
+        });
         return;
       }
 
       trackEvent('enquiry_submitted', { service: serviceInterest });
-      const sentToWa = sendToWhatsApp && !parsed.data.website_honeypot;
       setToast({
         type: 'success',
-        title: sentToWa
-          ? 'Message sent to KLYROVA & prepared for WhatsApp'
-          : 'Message sent to KLYROVA',
-        text:
-          json.message ||
-          'Thank you. Your enquiry has been received and we will respond within 1 business day.',
-        channels: sentToWa
-          ? [
-              'Saved securely to the KLYROVA backend',
-              'Pre-filled WhatsApp message opened (+91 90329 26925)',
-            ]
-          : ['Saved securely to the KLYROVA backend'],
-        actionHref: sentToWa ? whatsappUrl : undefined,
-        actionLabel: sentToWa ? 'Open Message in WhatsApp' : undefined,
+        title: 'Message sent to KLYROVA',
+        text: 'Thank you. Your enquiry has been received and we will respond within 1 business day.',
+        channels: ['Submitted securely through Formspree'],
       });
       setName('');
       setEmail('');
       setPhone('');
       setCompany('');
       setMessage('');
-    } catch {
-      setToast({ type: 'error', text: 'Network error. Please try again.' });
+    } catch (error) {
+      setToast({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Network error. Please try again.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -135,12 +113,14 @@ export function ContactForm({
         <input
           id="contact-website"
           type="text"
+          name="_gotcha"
           tabIndex={-1}
           autoComplete="off"
           value={honeypot}
           onChange={(e) => setHoneypot(e.target.value)}
         />
       </div>
+      <input type="hidden" name="source_page" value={sourcePage} />
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div>
@@ -150,6 +130,7 @@ export function ContactForm({
           <input
             id="enquiry-name"
             type="text"
+            name="name"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -169,6 +150,7 @@ export function ContactForm({
           <input
             id="enquiry-email"
             type="email"
+            name="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -185,11 +167,12 @@ export function ContactForm({
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div>
           <label htmlFor="enquiry-phone" className="block text-sm font-medium text-slate-200">
-            Phone or WhatsApp (Optional)
+            Phone (Optional)
           </label>
           <input
             id="enquiry-phone"
             type="tel"
+            name="phone"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             aria-invalid={Boolean(fieldErrors.phone)}
@@ -208,6 +191,7 @@ export function ContactForm({
           <input
             id="enquiry-company"
             type="text"
+            name="company"
             value={company}
             onChange={(e) => setCompany(e.target.value)}
             placeholder="Company or school name"
@@ -222,6 +206,7 @@ export function ContactForm({
         </label>
         <select
           id="enquiry-service"
+          name="service_interest"
           value={serviceInterest}
           onChange={(e) => setServiceInterest(e.target.value)}
           className="mt-1.5 w-full rounded-lg border border-slate-700 bg-[#0B1220] px-3.5 py-2.5 text-sm text-white focus:border-[#38BDF8] focus:outline-none"
@@ -241,6 +226,7 @@ export function ContactForm({
         </label>
         <textarea
           id="enquiry-message"
+          name="message"
           rows={4}
           required
           value={message}
@@ -254,32 +240,10 @@ export function ContactForm({
         )}
       </div>
 
-      <label className="flex items-start gap-2.5 text-sm text-slate-300 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={sendToWhatsApp}
-          onChange={(e) => setSendToWhatsApp(e.target.checked)}
-          className="mt-0.5 h-4 w-4 rounded border-slate-600 bg-[#0B1220] text-[#2563EB] focus:ring-[#38BDF8]"
-        />
-        <span>Also open this message in WhatsApp (+91 90329 26925) for faster reply</span>
-      </label>
-
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary" size="lg" disabled={submitting}>
           {submitting ? 'Sending Enquiry...' : 'Send Message'}
         </Button>
-
-        {lastWhatsAppUrl && (
-          <Button
-            href={lastWhatsAppUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            variant="secondary"
-            size="lg"
-          >
-            Open in WhatsApp
-          </Button>
-        )}
       </div>
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />

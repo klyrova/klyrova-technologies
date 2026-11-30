@@ -28,8 +28,8 @@ export const siteConfig = {
     ],
     responseCommitment: 'We respond to all enquiries within 1 business day.',
     timezone: 'IST (UTC+5:30) — Serving clients remotely worldwide',
-    github: 'https://github.com/klyrova-technologies',
-    instagram: 'https://instagram.com/klyrova.technologies',
+    github: 'https://github.com/klyrova',
+    instagram: 'https://www.instagram.com/klyrovatechnologies/',
   },
   navLinks: [
     { label: 'Services', to: '/services' },

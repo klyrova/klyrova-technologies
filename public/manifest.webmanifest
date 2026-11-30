@@ -1,0 +1,16 @@
+{
+  "name": "KLYROVA Technologies",
+  "short_name": "KLYROVA",
+  "description": "A Digital Engineering & Intelligent Solutions Company.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050811",
+  "theme_color": "#0057FF",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
